@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>IPO Application Tracker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 20px;
+    }
+    input, button {
+      padding: 8px;
+      margin: 5px;
+      font-size: 16px;
+    }
+    table {
+      margin: 20px auto;
+      border-collapse: collapse;
+      width: 90%;
+    }
+    th, td {
+      border: 1px solid #333;
+      padding: 6px;
+      text-align: center;
+      font-size: 14px;
+    }
+    th {
+      background: #f2f2f2;
+    }
+    .highlight {
+      background-color: #90EE90;
+      font-weight: bold;
+    }
+    .nav-buttons {
+      margin: 20px;
+    }
+    .nav-buttons button {
+      padding: 10px 15px;
+      margin: 5px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .search-box {
+      margin: 20px;
+    }
+    .pagination {
+      margin: 10px;
+    }
+    .pagination button {
+      padding: 5px 10px;
+      margin: 2px;
+      font-size: 14px;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>IPO Application Tracker</h1>
+  <label>N:</label>
+  <input type="number" id="n" placeholder="Enter N" min="1"><br>
+  <label>Total Digits:</label>
+  <input type="number" id="digits" placeholder="Enter Digits" min="1"><br>
+  <button onclick="generate()">Generate Applications</button>
+
+  <!-- Navigation -->
+  <div class="nav-buttons hidden" id="navMenu">
+    <button onclick="showSection('allottedOutput')">📋 View Allotted IPO Table</button>
+    <button onclick="showSection('mainOutput')">📊 View Main IPO Table</button>
+  </div>
+
+  <!-- Search always on top -->
+  <div class="search-box hidden" id="searchBox">
+    <input type="text" id="searchID" placeholder="Enter Person ID (e.g. P5)">
+    <button onclick="searchID()">Search</button>
+    <p id="searchResult"></p>
+  </div>
+
+  <!-- Allotted IPO Table -->
+  <div id="allottedOutput" class="hidden"></div>
+
+  <!-- Main IPO Table -->
+  <div id="mainOutput" class="hidden"></div>
+  <div class="pagination" id="pagination"></div>
+
+  <script>
+    function padNumber(num, length) {
+      return String(num).padStart(length, '0');
+    }
+
+    function reverseNumber(numStr) {
+      return numStr.split("").reverse().join("");
+    }
+
+    let allotted = [];
+    let allottedSet = new Set();
+    let sorted = [];
+    let pageSize = 1000; // rows per page
+    let currentPage = 1;
+    let highlights = new Set();
+
+    function generate() {
+      const n = parseInt(document.getElementById("n").value);
+      const digits = parseInt(document.getElementById("digits").value);
+
+      if (isNaN(n) || n <= 0 || isNaN(digits) || digits <= 0) {
+        alert("Please enter valid N and total digits!");
+        return;
+      }
+
+      let applications = [];
+
+      // Step 1 → Generate IPO applications
+      for (let i = 1; i <= n; i++) {
+        let personID = "P" + i;
+        let original = padNumber(i, digits);
+        let reversed = reverseNumber(original);
+        let reversedWithID = reversed + personID;
+
+        applications.push({
+          id: personID,
+          original: original,
+          reversedWithID: reversedWithID
+        });
+      }
+
+      // Step 2 → Sort by reversed number
+      sorted = [...applications].sort((a, b) => {
+        return parseInt(a.reversedWithID) - parseInt(b.reversedWithID);
+      });
+
+      // Step 3 → Ask skip number
+      let skip = parseFloat(prompt("Enter Over Subscribed number (e.g. 2.5, 10.7):"));
+      if (isNaN(skip) || skip <= 0) skip = 1;
+
+      // Step 4 → Calculate highlights
+      highlights.clear();
+      let pos = 0;
+      while (Math.round(pos) < sorted.length) {
+        highlights.add(Math.round(pos));
+        pos += skip;
+      }
+
+      // Step 5 → Store allotted IDs
+      allotted = sorted.filter((_, index) => highlights.has(index)).map(row => row.id);
+      allottedSet = new Set(allotted);
+
+      // Step 6 → Create Allotted IPO Table
+      let allottedTable = `
+        <h2>✅ Allotted IPO Table</h2>
+        <table>
+          <tr><th>Allotted Person ID</th></tr>
+      `;
+
+      allotted.sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)))
+        .forEach(id => allottedTable += `<tr><td>${id}</td></tr>`);
+
+      allottedTable += `</table>`;
+      document.getElementById("allottedOutput").innerHTML = allottedTable;
+
+      // Step 7 → Render first page of Main IPO Table
+      currentPage = 1;
+      renderTablePage(currentPage);
+
+      // Step 8 → Pagination
+      let totalPages = Math.ceil(sorted.length / pageSize);
+      let paginationHTML = "";
+      for (let p = 1; p <= totalPages; p++) {
+        paginationHTML += `<button onclick="renderTablePage(${p})">${p}</button>`;
+      }
+      document.getElementById("pagination").innerHTML = paginationHTML;
+
+      // Show nav + search
+      document.getElementById("navMenu").classList.remove("hidden");
+      document.getElementById("searchBox").classList.remove("hidden");
+
+      // Default show allotted
+      showSection("allottedOutput");
+    }
+
+    function renderTablePage(page) {
+      currentPage = page;
+      let start = (page - 1) * pageSize;
+      let end = Math.min(start + pageSize, sorted.length);
+
+      let mainTable = `
+        <h2>📊 Main IPO Table (Page ${page})</h2>
+        <table>
+          <tr>
+            <th>Person ID</th>
+            <th>Original Number</th>
+            <th>Reversed + ID</th>
+            <th>Status</th>
+          </tr>
+      `;
+
+      for (let i = start; i < end; i++) {
+        let row = sorted[i];
+        let highlight = highlights.has(i) ? "highlight" : "";
+        let status = highlights.has(i) ? "Allotted" : "Not Allotted";
+        mainTable += `
+          <tr class="${highlight}">
+            <td>${row.id}</td>
+            <td>${row.original}</td>
+            <td>${row.reversedWithID}</td>
+            <td>${status}</td>
+          </tr>
+        `;
+      }
+
+      mainTable += `</table>`;
+      document.getElementById("mainOutput").innerHTML = mainTable;
+    }
+
+    function searchID() {
+      const searchValue = document.getElementById("searchID").value.trim().toUpperCase();
+      if (!searchValue) {
+        document.getElementById("searchResult").innerText = "Please enter a Person ID!";
+        return;
+      }
+
+      if (allottedSet.has(searchValue)) {
+        document.getElementById("searchResult").innerText = `🎉 ${searchValue} is ALLOTTED!`;
+        document.getElementById("searchResult").style.color = "green";
+      } else {
+        document.getElementById("searchResult").innerText = `❌ ${searchValue} is NOT allotted.`;
+        document.getElementById("searchResult").style.color = "red";
+      }
+    }
+
+    function showSection(sectionId) {
+      document.getElementById("allottedOutput").classList.add("hidden");
+      document.getElementById("mainOutput").classList.add("hidden");
+      document.getElementById(sectionId).classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
